@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="ar">
+
+<head>
+    <meta charset="UTF-8">
+    <title>لعبة الذكاء الاصطناعي - Catch the Ball</title>
+    <script src="https://cdn.jsdelivr.net/npm/@tensorflow/tfjs"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@teachablemachine/image@0.8/dist/teachablemachine-image.min.js"></script>
+    <style>
+        body {
+            font-family: "Cairo", sans-serif;
+            background: linear-gradient(to bottom right, #000000, #ffffff);
+            text-align: center;
+            overflow: hidden;
+        }
+        
+        canvas {
+            border: 3px solid #000000;
+            background: white;
+            display: block;
+            margin: 20px auto;
+            border-radius: 10px;
+        }
+        
+        button {
+            background: #ffffff;
+            color: rgb(0, 0, 0);
+            padding: 10px 20px;
+            border: none;
+            border-radius: 10px;
+            cursor: pointer;
+            font-size: 18px;
+        }
+        
+        button:hover {
+            background: #c0b40c;
+        }
+    </style>
+</head>
+
+<body>
+    <h1>🎮 "Catch the Ball" game with hand signals 👋</h1>
+    <p>Move your hand over the camera: ✋ Left | ✊ Right</p>
+    <button onclick="init()">start game </button>
+
+    <canvas id="gameCanvas" width="400" height="400"></canvas>
+    <div id="webcam-container"></div>
+    <div id="label-container"></div>
+
+    <script type="text/javascript">
+        const URL = "https://teachablemachine.withgoogle.com/models/wyLT5dKMNz/";
+        let model, webcam, labelContainer, maxPredictions;
+        let paddleX = 150;
+        let ballX = 200,
+            ballY = 50,
+            ballDX = 2,
+            ballDY = 3;
+        const canvas = document.getElementById("gameCanvas");
+        const ctx = canvas.getContext("2d");
+
+        async function init() {
+            const modelURL = URL + "model.json";
+            const metadataURL = URL + "metadata.json";
+            model = await tmImage.load(modelURL, metadataURL);
+            maxPredictions = model.getTotalClasses();
+
+            webcam = new tmImage.Webcam(200, 200, true);
+            await webcam.setup();
+            await webcam.play();
+            window.requestAnimationFrame(loopAI);
+            document.getElementById("webcam-container").appendChild(webcam.canvas);
+            labelContainer = document.getElementById("label-container");
+            for (let i = 0; i < maxPredictions; i++) {
+                labelContainer.appendChild(document.createElement("div"));
+            }
+            window.requestAnimationFrame(gameLoop);
+        }
+
+        async function loopAI() {
+            webcam.update();
+            await predict();
+            window.requestAnimationFrame(loopAI);
+        }
+
+        async function predict() {
+            const prediction = await model.predict(webcam.canvas);
+            let left = prediction.find(p => p.className.toLowerCase().includes("left"));
+            let right = prediction.find(p => p.className.toLowerCase().includes("right"));
+
+            if (left && left.probability > 0.8) paddleX -= 20;
+            if (right && right.probability > 0.8) paddleX += 20;
+
+            paddleX = Math.max(0, Math.min(canvas.width - 80, paddleX));
+
+            for (let i = 0; i < maxPredictions; i++) {
+                const classPrediction = prediction[i].className + ": " + prediction[i].probability.toFixed(2);
+                labelContainer.childNodes[i].innerHTML = classPrediction;
+            }
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.fillStyle = "#4a00e0";
+            ctx.fillRect(paddleX, 350, 80, 15);
+
+            ctx.beginPath();
+            ctx.arc(ballX, ballY, 10, 0, Math.PI * 2);
+            ctx.fillStyle = "black";
+            ctx.fill();
+
+            ballX += ballDX;
+            ballY += ballDY;
+
+            if (ballX < 10 || ballX > 390) ballDX *= -1;
+            if (ballY < 10) ballDY *= -1;
+
+            if (ballY > 340 && ballX > paddleX && ballX < paddleX + 80) {
+                ballDY *= -1;
+                ballY -= 10;
+            }
+
+            if (ballY > 400) {
+                ctx.fillStyle = "black";
+                ctx.font = "20px Cairo";
+                ctx.fillText("💀 خسرت! اضغط تحديث صفحة لإعادة اللعب", 25, 200);
+                return;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+
+</html>
